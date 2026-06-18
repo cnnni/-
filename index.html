@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <title>智慧健康日誌與風險評估系統</title>
+    <style>
+        body { font-family: Arial, sans-serif; max-width: 900px; margin: 20px auto; padding: 0 20px; color: #333; }
+        h2 { border-bottom: 2px solid #2b6cb0; padding-bottom: 8px; color: #2b6cb0; }
+        .form-group { margin-bottom: 12px; }
+        label { display: inline-block; width: 120px; font-weight: bold; }
+        input { padding: 6px; width: 200px; }
+        button { padding: 6px 12px; color: white; border: none; cursor: pointer; border-radius: 4px; }
+        button:hover { opacity: 0.9; }
+        table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+        th, td { border: 1px solid #e2e8f0; padding: 10px; text-align: left; }
+        th { background-color: #edf2f7; }
+        .badge { padding: 4px 8px; border-radius: 4px; color: white; font-weight: bold; font-size: 14px; }
+        .badge-low { background-color: #48bb78; }
+        .badge-medium { background-color: #ecc94b; color: #744210; }
+        .badge-high { background-color: #f56565; }
+    </style>
+</head>
+<body>
+
+    <h2>智慧健康日誌與風險評估系統</h2>
+
+    <h3>新增/修改健康日誌</h3>
+    <form id="logForm">
+        <div class="form-group">
+            <label>紀錄日期：</label>
+            <input type="date" id="log_date" required>
+        </div>
+        <div class="form-group">
+            <label>睡眠時數：</label>
+            <input type="number" step="0.1" id="sleep_hours" placeholder="例如: 7.5" required>
+        </div>
+        <div class="form-group">
+            <label>當日步數：</label>
+            <input type="number" id="steps" placeholder="例如: 7000" required>
+        </div>
+        <div class="form-group">
+            <label>心情分數：</label>
+            <input type="number" min="1" max="10" id="mood_score" placeholder="1 ~ 10 分" required>
+        </div>
+        <button type="submit" id="submitBtn" style="background-color: #2b6cb0;">送出日誌</button>
+        <button type="button" id="cancelBtn" style="background-color: #a0aec0; display: none; margin-left: 10px;">取消修改</button>
+    </form>
+
+    <h3>歷史紀錄列表</h3>
+    <table>
+        <thead>
+            <tr>
+                <th>日期</th>
+                <th>睡眠時數</th>
+                <th>當日步數</th>
+                <th>心情分數</th>
+                <th>風險等級徽章</th>
+                <th>操作</th>
+            </tr>
+        </thead>
+        <tbody id="logTableBody"></tbody>
+    </table>
+
+    <script>
+        let editId = null;
+
+        document.addEventListener('DOMContentLoaded', () => {
+            document.getElementById('log_date').value = new Date().toISOString().split('T')[0];
+            fetchLogs();
+        });
+
+        function fetchLogs() {
+            fetch('/health-logs')
+                .then(res => res.json())
+                .then(logs => {
+                    const tbody = document.getElementById('logTableBody');
+                    tbody.innerHTML = '';
+                    logs.forEach(log => {
+                        let badgeClass = 'badge-medium';
+                        if (log.risk_level === '低') badgeClass = 'badge-low';
+                        if (log.risk_level === '高') badgeClass = 'badge-high';
+
+                        const tr = document.createElement('tr');
+                        tr.innerHTML = `
+                            <td>${log.log_date}</td>
+                            <td>${log.sleep_hours} 小時</td>
+                            <td>${log.steps} 步</td>
+                            <td>${log.mood_score} 分</td>
+                            <td><span class="badge ${badgeClass}">${log.risk_level}風險</span></td>
+                            <td>
+                                <button onclick="startEdit(${log.id}, '${log.log_date}', ${log.sleep_hours}, ${log.steps}, ${log.mood_score})" style="background-color: #f0ad4e; margin-right: 5px;">修改</button>
+                                <button onclick="deleteLog(${log.id})" style="background-color: #d9534f;">刪除</button>
+                            </td>
+                        `;
+                        tbody.appendChild(tr);
+                    });
+                });
+        }
+
+        document.getElementById('logForm').addEventListener('submit', function(e) {
+            e.preventDefault();
+
+            const formData = {
+                log_date: document.getElementById('log_date').value,
+                sleep_hours: parseFloat(document.getElementById('sleep_hours').value),
+                steps: parseInt(document.getElementById('steps').value),
+                mood_score: parseInt(document.getElementById('mood_score').value)
+            };
+
+            const url = editId ? `/health-logs/${editId}` : '/health-logs';
+            const method = editId ? 'PUT' : 'POST';
+
+            fetch(url, {
+                method: method,
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(formData)
+            })
+            .then(res => res.json())
+            .then(() => {
+                resetForm();
+                fetchLogs(); // 👈 成功後自動更新列表
+            });
+        });
+
+        function startEdit(id, date, sleep, steps, mood) {
+            editId = id;
+            document.getElementById('log_date').value = date;
+            document.getElementById('sleep_hours').value = sleep;
+            document.getElementById('steps').value = steps;
+            document.getElementById('mood_score').value = mood;
+
+            const submitBtn = document.getElementById('submitBtn');
+            submitBtn.innerText = "確認修改資料";
+            submitBtn.style.background = "#f0ad4e";
+            
+            document.getElementById('cancelBtn').style.display = "inline-block";
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        document.getElementById('cancelBtn').addEventListener('click', resetForm);
+
+        function resetForm() {
+            editId = null;
+            document.getElementById('logForm').reset();
+            document.getElementById('log_date').value = new Date().toISOString().split('T')[0];
+            
+            const submitBtn = document.getElementById('submitBtn');
+            submitBtn.innerText = "送出日誌";
+            submitBtn.style.background = "#2b6cb0";
+            
+            document.getElementById('cancelBtn').style.display = "none";
+        }
+
+        function deleteLog(id) {
+            if (confirm('確定要刪除這筆紀錄嗎？')) {
+                fetch(`/health-logs/${id}`, { method: 'DELETE' })
+                    .then(res => res.json())
+                    .then(() => fetchLogs());
+            }
+        }
+    </script>
+</body>
+</html>

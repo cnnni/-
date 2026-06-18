@@ -1,0 +1,13 @@
+{
+  "name": "exam",
+  "version": "1.0.0",
+  "main": "app.js",
+  "scripts": {
+    "start": "node app.js",
+    "postinstall": "npm rebuild sqlite3 --build-from-source"
+  },
+  "dependencies": {
+    "express": "5.2.1",
+    "sqlite3": "6.0.1"
+  }
+}
